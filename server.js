@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const { spawn } = require('child_process');
 const express = require('express');
@@ -6,8 +6,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const publicIp = require('public-ip');
-const socket = require('socket.io');
+const { Server } = require('socket.io');
 const si = require('systeminformation');
 
 let info = {};
@@ -33,7 +32,7 @@ app.get('/', (req, res) => {
 	});
 });
 
-app.get('*', (req, res) => {
+app.use((req, res) => {
 	res.status(404).render('404');
 });
 
@@ -47,12 +46,12 @@ httpServer.listen(port, () => {
 let clients = {};
 let data = {};
 
-const io = socket(httpServer, { cookie: false, path: '/socket.io' });
+const io = new Server(httpServer, { path: '/socket.io' });
 
 io.on('connection', client => {
 	client.emit('update', data);
 	clients[client.id] = client;
-	client.on('diconnect', () => {
+	client.on('disconnect', () => {
 		delete clients[client.id];
 	});
 });
@@ -62,9 +61,12 @@ io.on('connection', client => {
 info.hostname = os.hostname();
 
 if (process.env.HIDE_IP !== 'true') {
-	publicIp.v4().then(ip => {
-		info.ip = ip;
-	});
+	import('public-ip')
+		.then(({ publicIpv4 }) => publicIpv4())
+		.then(ip => {
+			info.ip = ip;
+		})
+		.catch(err => console.error('Could not determine public IP:', err.message));
 }
 
 si.osInfo(o => {
